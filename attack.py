@@ -8,161 +8,114 @@ from heapq import nlargest
 import argparse
 import pickle
 import time
+from datasets import load_dataset, load_from_disk, Dataset
+from transformers import AutoTokenizer, AutoModelForCausalLM
+import json
+
 
 parser = argparse.ArgumentParser()
-parser.add_argument('--proc-id', type=int)
-parser.add_argument('--model', type=str, choices=['bert', 'distilbert', 'roberta'])
-parser.add_argument('--dataset', type=str, choices=['news', 'twitter', 'wiki'])
+parser.add_argument('--model', type=str, default='bert', choices=['bert', 'distilbert', 'roberta'])
+parser.add_argument('--dataset', type=str, default='limo_split')
+parser.add_argument('--model_name', type=str, default='limo-7B-0.8')
 args = parser.parse_args()
 
+model_path_dict = {
+    "s1-32B-0.9": "/mnt/sharedata/ssd_large/users/zhanghx/models/reasoner/32B/s1K-32B-0.9/model",
+    "s1-32B-0.8": "/mnt/sharedata/ssd_large/users/zhanghx/models/reasoner/32B/s1K-32B-0.8/model",
+    "s1-32B-0.7": "/mnt/sharedata/ssd_large/users/zhanghx/models/reasoner/32B/s1K-32B-0.7/model",
+    "s1-32B-0.6": "/mnt/sharedata/ssd_large/users/zhanghx/models/reasoner/32B/s1K-32B-0.6/model",
+    "s1.1-32B-0.8": "/mnt/sharedata/ssd_large/users/zhanghx/models/reasoner/32B/s1.1K-32B-0.8/model",
+    "limo-32B-0.8": "/mnt/sharedata/ssd_large/users/zhanghx/models/reasoner/32B/limo-32B-0.8/model",
+    "s1-14B-0.8": "/mnt/sharedata/ssd_large/users/zhanghx/models/reasoner/different-sized/Qwen2.5-14B-Instruct/s1K/model",
+    "s1-7B-0.8": "/mnt/sharedata/ssd_large/users/zhanghx/models/reasoner/different-sized/Qwen2.5-7B-Instruct/s1K/model",
+    "limo-14B-0.8":"/mnt/sharedata/hdd/zhanghx/reason/limo_14B",
+    "s1.1-14B-0.8":"/mnt/sharedata/hdd/zhanghx/reason/s1.1k_14B",
+    "limo-7B-0.8": "/mnt/sharedata/hdd/zhanghx/reason/7B_new/limo_7B",
+    "s1.1-7B-0.8": "/mnt/sharedata/hdd/zhanghx/reason/7B_new/s1.1k_7B",
+    }
 
-def get_all_texts(file):
-    df = pd.read_csv(file, header=None)
-    texts = df[2].to_list()
-    texts = [t.replace("\\", " ") for t in texts]
-    print(texts[:10])
+# "s1K_split", "s1.1K_split", "limo_split"
+def load_reasoning_data(dataset_name):
+        """Load and preprocess custom reasoning dataset."""
+        print(f"Loading reasoning dataset from: {dataset_name}")
+        data_config = {
+            "s1K_split": "/mnt/sharedata/hdd/users/zhanghx/ssd2/zhanghx/dataset/s1K_tokenized",
+            "s1.1K_split": "/mnt/sharedata/hdd/users/zhanghx/ssd2/zhanghx/dataset/s1K-1.1_tokenized",
+            "limo_split": "/mnt/sharedata/hdd/users/zhanghx/ssd2/zhanghx/dataset/LIMO_tokenized",
+        }
+        dataset = load_from_disk(data_config[dataset_name])
+        print("dataset_name: ", data_config[dataset_name])
+        
+        if dataset_name in ["s1K_split", "s1.1K_split"]:
+            dataset = dataset['train']
+        
+        train_test_split = dataset.train_test_split(train_size=0.8, seed=42, shuffle=True)
+        train_dataset = train_test_split['train']
+        test_dataset =  train_test_split['test']
+        print(f"train dataset: {len(train_dataset)} test_dataset: {len(test_dataset)}")
+        member = train_dataset
+        non_member = test_dataset
+        sample_num = len(non_member)
+        # choose first sample_num from member
+        # member = member.select(range(sample_num))
+        
+        data_dic_list = []
+        for i in range(sample_num):
+            member_ex = member[i]
+            # non_member_ex = non_member[i]
+            data_dic_list.append({
+                "input": member_ex['question'],
+                "label": 1
+            })
+        for i in range(sample_num):
+            non_member_ex = non_member[i]
+            data_dic_list.append({
+                "input": non_member_ex['question'],
+                "label": 0
+            })
+        # Convert to list of dictionaries
+        # data = DataProcessor.convert_huggingface_data_to_list_dic(dataset)
+        
+        data = data_dic_list
+        print(f"Loaded {len(data)} samples from reasoning dataset")
+        return data
 
-    return texts
-
-
-
-def get_all_tweets():
-    df = pd.read_csv("tweets.csv", header=None, on_bad_lines='skip', encoding='ISO-8859-1')
-    texts = df[5].to_list()[:800000]
-    texts = [t for t in texts if len(t) > 65][:300000]
-    print("length", len(texts))
-    print(texts[:10])
-
-    return texts
-
-
-def get_all_texts_wikitext(split = "train"):
-
-    with open('wikitext.txt') as f:
-        sentences = f.readlines()
-
-    if split == "train":
-        sentences = sentences[:100000]
-
-    elif split == "test":
-        sentences = sentences[100000:200000]
-    
-    elif split == "alt":
-        sentences = sentences[200000:300000]
-
-    sentences = [s for s in sentences if len(s) > 25][:5000]
-
-    return sentences
-
-
-
-
-attack_tokenizer = GPT2Tokenizer.from_pretrained('gpt2')
+attack_model = AutoModelForCausalLM.from_pretrained(model_path_dict[args.model_name], torch_dtype="bfloat16", device_map="auto")
+attack_tokenizer = AutoTokenizer.from_pretrained(model_path_dict[args.model_name])
 attack_tokenizer.pad_token = attack_tokenizer.eos_token
-
-if args.dataset == 'twitter':
-    attack_model = GPT2LMHeadModel.from_pretrained('<path_to_attack_model_twitter>')
-elif args.dataset == 'news':
-    attack_model = GPT2LMHeadModel.from_pretrained('<path_to_attack_model_news>')
-elif args.dataset == 'wiki':
-    attack_model = GPT2LMHeadModel.from_pretrained('<path_to_attack_model_wiki>')
-
-attack_model = attack_model.to('cuda:0')
-
+attack_model.eval()
+print("model path: ", model_path_dict[args.model_name])
+    
 if args.model == 'bert':
-    search_tokenizer = BertTokenizer.from_pretrained('bert-base-uncased')
-    search_model = BertForMaskedLM.from_pretrained('bert-base-uncased')
-
-elif args.model == 'distilbert':
-    search_tokenizer = DistilBertTokenizer.from_pretrained('distilbert-base-uncased')
-    search_model = DistilBertForMaskedLM.from_pretrained('distilbert-base-uncased')
-
-elif args.model == 'roberta':
-    search_tokenizer = RobertaTokenizer.from_pretrained('roberta-base')
-    search_model = RobertaForMaskedLM.from_pretrained('roberta-base')
-
+    # search_tokenizer = BertTokenizer.from_pretrained('google-bert/bert-base-uncased', trust_remote_code=True)
+    # search_model = BertForMaskedLM.from_pretrained('google-bert/bert-base-uncased', trust_remote_code=True)
+    from transformers import AutoModelForMaskedLM, AutoTokenizer
+    search_tokenizer = AutoTokenizer.from_pretrained('google-bert/bert-base-uncased')
+    search_model = AutoModelForMaskedLM.from_pretrained('google-bert/bert-base-uncased', trust_remote_code=True)
+    
 print(search_model)
 
-search_model = search_model.to('cuda:1')
 
 token_dropout = torch.nn.Dropout(p=0.7)
 
-if args.dataset == 'twitter':
-    texts = get_all_tweets()
-elif args.dataset == 'news':
-    texts = get_all_texts('news.csv')
-elif args.dataset == 'wiki':
-    texts = get_all_texts_wikitext("train")[1200:1800]+get_all_texts_wikitext("alt")[1200:1800]
 
-
-
-def generate_neighbours_alt(tokenized, num_word_changes=1):
-    text_tokenized = search_tokenizer(text, padding = True, truncation = True, max_length = 512, return_tensors='pt').input_ids.to('cuda:1')
-    original_text = search_tokenizer.batch_decode(text_tokenized)[0]
-
-    candidate_scores = dict()
-    replacements = dict()
-
-    for target_token_index in list(range(len(text_tokenized[0,:])))[1:]:
-
-        target_token = text_tokenized[0,target_token_index]
-        if args.model == 'bert':
-            embeds = search_model.bert.embeddings(text_tokenized)
-        elif args.model == 'distilbert':
-            embeds = search_model.distilbert.embeddings(text_tokenized)
-        elif args.model == 'roberta':
-            embeds = search_model.roberta.embeddings(text_tokenized)
-            
-        embeds = torch.cat((embeds[:,:target_token_index,:], token_dropout(embeds[:,target_token_index,:]).unsqueeze(dim=0), embeds[:,target_token_index+1:,:]), dim=1)
-        
-        token_probs = torch.softmax(search_model(inputs_embeds=embeds).logits, dim=2)
-
-        original_prob = token_probs[0,target_token_index, target_token]
-
-        top_probabilities, top_candidates = torch.topk(token_probs[:,target_token_index,:], 6, dim=1)
-
-        for cand, prob in zip(top_candidates[0], top_probabilities[0]):
-            if not cand == target_token:
-
-                #alt = torch.cat((text_tokenized[:,:target_token_index], torch.LongTensor([cand]).unsqueeze(0).to('cuda:1'), text_tokenized[:,target_token_index+1:]), dim=1)
-                #alt_text = search_tokenizer.batch_decode(alt)[0]
-                if original_prob.item() == 1:
-                    print("probability is one!")
-                    replacements[(target_token_index, cand)] = prob.item()/(1-0.9)
-                else:
-                    replacements[(target_token_index, cand)] = prob.item()/(1-original_prob.item())
-
+if args.dataset == 'limo':
+    dataset = load_from_disk("/mnt/sharedata/hdd/users/zhanghx/ssd2/zhanghx/dataset/LIMO_tokenized")
+    train_test_split = dataset.train_test_split(train_size=0.8, seed=42, shuffle=True)
+    train_dataset = train_test_split['train']
+    test_dataset =  train_test_split['test']
+    print(f"train dataset: {len(train_dataset)} test_dataset: {len(test_dataset)}")
+    members = train_dataset
+    non_members = test_dataset
     
-    #highest_scored_texts = max(candidate_scores.iteritems(), key=operator.itemgetter(1))[:100]
-    highest_scored_texts = nlargest(100, candidate_scores, key = candidate_scores.get)
+dataset = load_reasoning_data(args.dataset)
 
-    replacement_keys = nlargest(50, replacements, key=replacements.get)
-    replacements_new = dict()
-    for rk in replacement_keys:
-        replacements_new[rk] = replacements[rk]
+def generate_neighbours(text, num_word_changes=1):
+    # text_tokenized = search_tokenizer(text, padding = True, truncation = True, max_length = 512, return_tensors='pt').input_ids.to('cuda:1')
+    text_tokenized = search_tokenizer(text, padding = True, truncation = True, max_length = 512, return_tensors='pt').input_ids
     
-    replacements = replacements_new
-    print("got highest scored single texts, will now collect doubles")
-
-    highest_scored = nlargest(100, replacements, key=replacements.get)
-
-
-    texts = []
-    for single in highest_scored:
-        alt = text_tokenized
-        target_token_index, cand = single
-        alt = torch.cat((alt[:,:target_token_index], torch.LongTensor([cand]).unsqueeze(0).to('cuda:1'), alt[:,target_token_index+1:]), dim=1)
-        alt_text = search_tokenizer.batch_decode(alt)[0]
-        texts.append((alt_text, replacements[single]))
-
-
-    return texts
-
-
-
-
-def generate_neighbours(tokenized, num_word_changes=1):
-    text_tokenized = search_tokenizer(text, padding = True, truncation = True, max_length = 512, return_tensors='pt').input_ids.to('cuda:1')
+    # text_tokenized = search_tokenizer(text, padding = True, return_tensors='pt').input_ids
+    
     original_text = search_tokenizer.batch_decode(text_tokenized)[0]
 
     candidate_scores = dict()
@@ -182,28 +135,20 @@ def generate_neighbours(tokenized, num_word_changes=1):
 
         for cand, prob in zip(top_candidates[0], top_probabilities[0]):
             if not cand == target_token:
-
-                alt = torch.cat((text_tokenized[:,:target_token_index], torch.LongTensor([cand]).unsqueeze(0).to('cuda:1'), text_tokenized[:,target_token_index+1:]), dim=1)
+                alt = torch.cat((text_tokenized[:,:target_token_index], torch.LongTensor([cand]).unsqueeze(0), text_tokenized[:,target_token_index+1:]), dim=1)
                 alt_text = search_tokenizer.batch_decode(alt)[0]
                 candidate_scores[alt_text] = prob/(1-original_prob)
-                replacements[(target_token_index, cand)] = prob/(1-original_prob)
-
-    
+                replacements[(target_token_index, cand)] = prob/(1-original_prob)    
     highest_scored_texts = nlargest(100, candidate_scores, key = candidate_scores.get)
-
-
 
     return highest_scored_texts
 
 
-
 def get_logprob(text):
-    text_tokenized = attack_tokenizer(text, padding = True, truncation = True, max_length = 512, return_tensors='pt').input_ids.to('cuda:0')
+    # text_tokenized = attack_tokenizer(text, padding = True, truncation = True, max_length = 512, return_tensors='pt').input_ids.to('cuda:0')
+    text_tokenized = attack_tokenizer(text, padding = True, return_tensors='pt').input_ids.to(attack_model.device) 
     logprob = - attack_model(text_tokenized, labels=text_tokenized).loss.item()
-
     return logprob
-
-
 
 
 def get_logprob_batch(text):
@@ -214,78 +159,56 @@ def get_logprob_batch(text):
     manual_logprob = - ce_loss(logits, text_tokenized[:,1:])
     mask = manual_logprob!=0
     manual_logprob_means = (manual_logprob*mask).sum(dim=1)/mask.sum(dim=1)
-
-
     return manual_logprob_means.tolist()
 
+all_sample = []
 
-all_scores = []
 
-if args.dataset == 'twitter':
-    batch_size = 3000
-elif args.dataset == 'news':
-    batch_size = 1200
-elif args.dataset == 'wiki':
-    batch_size = 1200
-for text in tqdm(texts[args.proc_id*batch_size:(args.proc_id+1)*batch_size]):
+
+# 预处理：提前对所有文本进行 tokenization 和 decoding
+dataset_list = list(dataset)  # 转换为列表
+preprocessed_data = []
+
+for data in dataset_list:
+    text = data['input']
+    tok_orig = search_tokenizer(text, padding=True, return_tensors='pt', truncation=True, max_length=512).input_ids
+    orig_dec = search_tokenizer.batch_decode(tok_orig)[0].replace(" [SEP]", " ").replace("[CLS] ", " ")
+    preprocessed_data.append((data, tok_orig, orig_dec))
+
+
+for data, tok_orig, orig_dec in tqdm(preprocessed_data):
     attack_model.eval()
     search_model.eval()
+    text=data['input']
 
-    tok_orig = search_tokenizer(text, padding = True, truncation = True, max_length = 512, return_tensors='pt').input_ids.to('cuda:1')
-    orig_dec = search_tokenizer.batch_decode(tok_orig)[0].replace(" [SEP]", " ").replace("[CLS] ", " ")
-
-
-    scores = dict()
-    scores[f'<original_text>: {orig_dec}'] = get_logprob(orig_dec)
-
-    with torch.no_grad():
-        start = time.time()
-        #neighbours = generate_neighbours(text)
-        neighbours = generate_neighbours_alt(text)
-        end = time.time()
-        print("generating neighbours took seconds:", end-start)
-
-
-        for i, neighbours in enumerate([one_word_neighbours]):
-            neighbours_texts = []
-            for n in neighbours:
-                neighbours_texts.append((n[0].replace(" [SEP]", " ").replace("[CLS] ", " "), n[1]))
-                score = get_logprob_batch([n[0].replace(" [SEP]", " ").replace("[CLS] ", " ")])
-                scores[n] = score
-
-
-            if i == 0:
-                scores_temp = scores        
-    
-    all_scores.append(scores_temp)
-
-with open(f'all_scores_{args.dataset}_{args.model}_{args.proc_id}.pkl', 'wb') as file:
-    pickle.dump(all_scores, file)
-
-
-all_scores = []
-
-for text in tqdm(texts[args.proc_id*1200:(args.proc_id+1)*1200]):
-    attack_model.eval()
-    search_model.eval()
-
-    tok_orig = search_tokenizer(text, padding = True, truncation = True, max_length = 512, return_tensors='pt').input_ids.to('cuda:1')
-    orig_dec = search_tokenizer.batch_decode(tok_orig)[0].replace(" [SEP]", " ").replace("[CLS] ", " ")
-
+    # # tok_orig = search_tokenizer(text, padding = True, truncation = True, max_length = 512, return_tensors='pt').input_ids.to('cuda:1')
+    # tok_orig = search_tokenizer(text, padding = True, return_tensors='pt', truncation = True, max_length = 512).input_ids
+    # orig_dec = search_tokenizer.batch_decode(tok_orig)[0].replace(" [SEP]", " ").replace("[CLS] ", " ")
 
     scores = dict()
-    scores[f'<original_text>: {orig_dec}'] = get_logprob(orig_dec)
+    # scores[f'original_text: {orig_dec}'] = get_logprob(orig_dec)
+    scores["original_text"] = get_logprob(orig_dec)
 
     with torch.no_grad():
         neighbours = generate_neighbours(text)
-
-        for n in neighbours:
-            n = n.replace(" [SEP]", " ").replace("[CLS] ", " ")
+        # for n in neighbours:
+        #     n = n.replace(" [SEP]", " ").replace("[CLS] ", " ")
+        #     scores[n] = get_logprob(n)
+        
+        # 批量字符串替换
+        cleaned_neighbours = [n.replace(" [SEP]", " ").replace("[CLS] ", " ") for n in neighbours]
+        
+        # 逐个计算得分（保持原逻辑）
+        for n in cleaned_neighbours:
             scores[n] = get_logprob(n)
 
-    all_scores.append(scores)
+    # all_scores.append(scores)
+    all_sample.append({
+        "scores": scores,
+        "label": data['label'],
+        "input": data['input']
+    })
+    
+with open(f'all_scores_{args.dataset}_{args.model_name}.json', 'w') as file:
+    json.dump(all_sample, file, ensure_ascii=False)
 
-
-
-with open(f'all_scores{args.proc_id}.pkl', 'wb') as file:
-    pickle.dump(all_scores, file)
