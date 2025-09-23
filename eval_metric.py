@@ -4,7 +4,7 @@ data_config = {
     "limo-7B-0.8": "data/all_scores_limo_split_limo-7B-0.8.json",
     "limo-14B-0.8": "data/all_scores_limo_split_limo-14B-0.8.json",
     "limo-32B-0.8": "data/all_scores_limo_split_limo-32B-0.8.json",
-    "s1-7B-0.8": "data/all_scores_s1K_split_s1-14B-0.8.json",
+    "s1-7B-0.8": "data/all_scores_s1K_split_s1-7B-0.8.json",
     "s1-14B-0.8": "data/all_scores_s1K_split_s1-14B-0.8.json",
     "s1-32B-0.8": "data/all_scores_s1K_split_s1-32B-0.8.json",
     "s1.1-7B-0.8": "data/all_scores_s1.1K_split_s1.1-7B-0.8.json",
@@ -13,7 +13,7 @@ data_config = {
 }
 
 
-data_path = data_config["limo-32B-0.8"]
+data_path = data_config["s1.1-7B-0.8"]
 
 data = json.load(open(data_path, "r"))
 
