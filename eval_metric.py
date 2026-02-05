@@ -10,10 +10,16 @@ data_config = {
     "s1.1-7B-0.8": "data/all_scores_s1.1K_split_s1.1-7B-0.8.json",
     "s1.1-14B-0.8": "data/all_scores_s1.1K_split_s1.1-14B-0.8.json",
     "s1.1-32B-0.8": "data/all_scores_s1.1K_split_s1.1-32B-0.8.json",
+    "s1-gemma-0.8": "data/all_scores_s1K_split_s1-gemma-0.8.json",
+    "s1-llama-0.8": "data/all_scores_s1K_split_s1-llama-0.8.json",
+    "s1-mistral-0.8": "data/all_scores_s1K_split_s1-mistral-0.8.json", 
+    "s1K_paraphrased_s1-7B-0.8": "data/all_scores_s1K_paraphrased_s1-7B-0.8.json",
+    "s1K_paraphrased_s1-14B-0.8": "data/all_scores_s1K_paraphrased_s1-14B-0.8.json",
+    "s1K_paraphrased_s1-32B-0.8": "data/all_scores_s1K_paraphrased_s1-32B-0.8.json"
 }
 
 
-data_path = data_config["s1.1-7B-0.8"]
+data_path = data_config["s1K_paraphrased_s1-32B-0.8"]
 
 data = json.load(open(data_path, "r"))
 

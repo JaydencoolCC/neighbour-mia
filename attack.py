@@ -21,17 +21,30 @@ args = parser.parse_args()
 
 model_path_dict = {
     "s1-32B-0.9": "/mnt/sharedata/ssd_large/users/zhanghx/models/reasoner/32B/s1K-32B-0.9/model",
-    "s1-32B-0.8": "/mnt/sharedata/ssd_large/users/zhanghx/models/reasoner/32B/s1K-32B-0.8/model",
+    "s1-32B-0.8": "/mnt/sharedata/hdd/users/zhanghx/ssd_large/users/zhanghx/models/reasoner/32B/s1K-32B-0.8/model",
     "s1-32B-0.7": "/mnt/sharedata/ssd_large/users/zhanghx/models/reasoner/32B/s1K-32B-0.7/model",
     "s1-32B-0.6": "/mnt/sharedata/ssd_large/users/zhanghx/models/reasoner/32B/s1K-32B-0.6/model",
     "s1.1-32B-0.8": "/mnt/sharedata/ssd_large/users/zhanghx/models/reasoner/32B/s1.1K-32B-0.8/model",
     "limo-32B-0.8": "/mnt/sharedata/ssd_large/users/zhanghx/models/reasoner/32B/limo-32B-0.8/model",
-    "s1-14B-0.8": "/mnt/sharedata/ssd_large/users/zhanghx/models/reasoner/different-sized/Qwen2.5-14B-Instruct/s1K/model",
-    "s1-7B-0.8": "/mnt/sharedata/ssd_large/users/zhanghx/models/reasoner/different-sized/Qwen2.5-7B-Instruct/s1K/model",
+    "s1-14B-0.8": "/mnt/sharedata/hdd/users/zhanghx/ssd_large/users/zhanghx/models/reasoner/different-sized/Qwen2.5-14B-Instruct/s1K/model",
+    "s1-7B-0.8": "/mnt/sharedata/hdd/users/zhanghx/ssd_large/users/zhanghx/models/reasoner/different-sized/Qwen2.5-7B-Instruct/s1K/model",
     "limo-14B-0.8":"/mnt/sharedata/hdd/zhanghx/reason/limo_14B",
     "s1.1-14B-0.8":"/mnt/sharedata/hdd/zhanghx/reason/s1.1k_14B",
     "limo-7B-0.8": "/mnt/sharedata/hdd/zhanghx/reason/7B_new/limo_7B",
-    "s1.1-7B-0.8": "/mnt/sharedata/hdd/zhanghx/reason/7B_new/s1.1k_7B",
+    "s1-7B-0.8": "/mnt/sharedata/hdd/users/zhanghx/ssd_large/users/zhanghx/models/reasoner/different-sized/Qwen2.5-7B-Instruct/s1K/model",
+    "s1-gemma-0.8" : "/mnt/sharedata/ssd_large/users/zhanghx/2026iclr/models/s1_gemma/model",
+    "s1-llama-0.8": "/mnt/sharedata/ssd_large/users/zhanghx/2026iclr/models/s1_llama/model",
+    # "s1_Phi-0.8": "/mnt/sharedata/ssd_large/users/zhanghx/2026iclr/models/s1_Phi/model",
+    "s1_Phi-0.8": "/mnt/sharedata/ssd_large/users/zhanghx/2026iclr/models/s1_Phi/new",
+    "s1_Phi3-0.8": "/mnt/sharedata/ssd_large/users/zhanghx/2026iclr/models/s1_Phi3/model",
+    "s1-qwen7b-epoch3": "/mnt/sharedata/ssd_large/users/zhanghx/2026iclr/models/Qwen2.5-7B-Instruct/epoch_3",
+    "s1-qwen7b-epoch4": "/mnt/sharedata/ssd_large/users/zhanghx/2026iclr/models/Qwen2.5-7B-Instruct/epoch_4",
+    "s1-qwen7b-lr3": "/mnt/sharedata/ssd_large/users/zhanghx/2026iclr/models/Qwen2.5-7B-Instruct/lr_3/model",
+    "s1-qwen7b-lr4": "/mnt/sharedata/ssd_large/users/zhanghx/2026iclr/models/Qwen2.5-7B-Instruct/lr_4",
+    # "s1-qwen7b-lr6": "/mnt/sharedata/ssd_large/users/zhanghx/2026iclr/models/Qwen2.5-7B-Instruct/lr_6",
+    "s1-qwen7b-lr6": "/mnt/sharedata/ssd_large/users/zhanghx/2026iclr/models/Qwen2.5-7B-Instruct/learn6/model",
+    "s1-mistral-0.8": "/mnt/sharedata/ssd_large/users/zhanghx/2026iclr/models/s1-mistral/model",
+    "s1-lora-7B": "/mnt/sharedata/ssd_large/users/zhanghx/2026iclr/models/s1-qwen-lora/merged"
     }
 
 # "s1K_split", "s1.1K_split", "limo_split"
@@ -42,11 +55,12 @@ def load_reasoning_data(dataset_name):
             "s1K_split": "/mnt/sharedata/hdd/users/zhanghx/ssd2/zhanghx/dataset/s1K_tokenized",
             "s1.1K_split": "/mnt/sharedata/hdd/users/zhanghx/ssd2/zhanghx/dataset/s1K-1.1_tokenized",
             "limo_split": "/mnt/sharedata/hdd/users/zhanghx/ssd2/zhanghx/dataset/LIMO_tokenized",
+            "s1K_paraphrased": "/mnt/sharedata/hdd/users/zhanghx/ssd2/zhanghx/dataset/s1K_tokenized_paraphrased"
         }
         dataset = load_from_disk(data_config[dataset_name])
         print("dataset_name: ", data_config[dataset_name])
         
-        if dataset_name in ["s1K_split", "s1.1K_split"]:
+        if dataset_name in ["s1K_split", "s1.1K_split", "s1K_paraphrased"]:
             dataset = dataset['train']
         
         train_test_split = dataset.train_test_split(train_size=0.8, seed=42, shuffle=True)
@@ -80,8 +94,22 @@ def load_reasoning_data(dataset_name):
         print(f"Loaded {len(data)} samples from reasoning dataset")
         return data
 
-attack_model = AutoModelForCausalLM.from_pretrained(model_path_dict[args.model_name], torch_dtype="bfloat16", device_map="auto")
-attack_tokenizer = AutoTokenizer.from_pretrained(model_path_dict[args.model_name])
+attack_model = AutoModelForCausalLM.from_pretrained(
+    model_path_dict[args.model_name],
+    torch_dtype="bfloat16",
+    device_map="auto",
+)
+try:
+    attack_tokenizer = AutoTokenizer.from_pretrained(
+        model_path_dict[args.model_name]
+    )
+except Exception as exc:
+    print(f"Fast tokenizer load failed, falling back to slow tokenizer: {exc}")
+    attack_tokenizer = AutoTokenizer.from_pretrained(
+        model_path_dict[args.model_name],
+        use_fast=False,
+        trust_remote_code=True,
+    )
 attack_tokenizer.pad_token = attack_tokenizer.eos_token
 attack_model.eval()
 print("model path: ", model_path_dict[args.model_name])
@@ -90,8 +118,16 @@ if args.model == 'bert':
     # search_tokenizer = BertTokenizer.from_pretrained('google-bert/bert-base-uncased', trust_remote_code=True)
     # search_model = BertForMaskedLM.from_pretrained('google-bert/bert-base-uncased', trust_remote_code=True)
     from transformers import AutoModelForMaskedLM, AutoTokenizer
-    search_tokenizer = AutoTokenizer.from_pretrained('google-bert/bert-base-uncased')
-    search_model = AutoModelForMaskedLM.from_pretrained('google-bert/bert-base-uncased', trust_remote_code=True)
+    search_tokenizer = AutoTokenizer.from_pretrained(
+        'google-bert/bert-base-uncased',
+        trust_remote_code=True,
+    )
+    search_model = AutoModelForMaskedLM.from_pretrained(
+        'google-bert/bert-base-uncased',
+        trust_remote_code=True,
+    )
+    # if torch.cuda.is_available():
+    search_model = search_model.to('cuda')
     
 print(search_model)
 
@@ -99,20 +135,28 @@ print(search_model)
 token_dropout = torch.nn.Dropout(p=0.7)
 
 
-if args.dataset == 'limo':
-    dataset = load_from_disk("/mnt/sharedata/hdd/users/zhanghx/ssd2/zhanghx/dataset/LIMO_tokenized")
-    train_test_split = dataset.train_test_split(train_size=0.8, seed=42, shuffle=True)
-    train_dataset = train_test_split['train']
-    test_dataset =  train_test_split['test']
-    print(f"train dataset: {len(train_dataset)} test_dataset: {len(test_dataset)}")
-    members = train_dataset
-    non_members = test_dataset
+# if args.dataset == 'limo':
+#     dataset = load_from_disk("/mnt/sharedata/hdd/users/zhanghx/ssd2/zhanghx/dataset/LIMO_tokenized")
+#     train_test_split = dataset.train_test_split(train_size=0.8, seed=42, shuffle=True)
+#     train_dataset = train_test_split['train']
+#     test_dataset =  train_test_split['test']
+#     print(f"train dataset: {len(train_dataset)} test_dataset: {len(test_dataset)}")
+#     members = train_dataset
+#     non_members = test_dataset
     
 dataset = load_reasoning_data(args.dataset)
 
 def generate_neighbours(text, num_word_changes=1):
     # text_tokenized = search_tokenizer(text, padding = True, truncation = True, max_length = 512, return_tensors='pt').input_ids.to('cuda:1')
-    text_tokenized = search_tokenizer(text, padding = True, truncation = True, max_length = 512, return_tensors='pt').input_ids
+    text_tokenized = search_tokenizer(
+        text,
+        padding=True,
+        truncation=True,
+        max_length=512,
+        return_tensors='pt'
+    ).input_ids
+    model_device = next(search_model.parameters()).device
+    text_tokenized = text_tokenized.to(model_device)
     
     # text_tokenized = search_tokenizer(text, padding = True, return_tensors='pt').input_ids
     
@@ -135,7 +179,14 @@ def generate_neighbours(text, num_word_changes=1):
 
         for cand, prob in zip(top_candidates[0], top_probabilities[0]):
             if not cand == target_token:
-                alt = torch.cat((text_tokenized[:,:target_token_index], torch.LongTensor([cand]).unsqueeze(0), text_tokenized[:,target_token_index+1:]), dim=1)
+                alt = torch.cat(
+                    (
+                        text_tokenized[:,:target_token_index],
+                        torch.LongTensor([cand]).unsqueeze(0).to(text_tokenized.device),
+                        text_tokenized[:,target_token_index+1:],
+                    ),
+                    dim=1,
+                )
                 alt_text = search_tokenizer.batch_decode(alt)[0]
                 candidate_scores[alt_text] = prob/(1-original_prob)
                 replacements[(target_token_index, cand)] = prob/(1-original_prob)    
