@@ -73,7 +73,7 @@ test_scores = [neighbors_scores[i] for i in test_indices]
 # test_scores = [neighbors_scores[i] for i in range(len(labels)) if i not in val_indices]
 # test_labels = [labels[i] for i in range(len(labels)) if i not in val_indices]
 
-
+# import pdb; pdb.set_trace()
 # get best threshold on val set by maximizing the best accuracy
 best_acc = 0
 best_threshold = 0
